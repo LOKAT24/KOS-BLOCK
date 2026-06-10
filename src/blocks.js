@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly';
+import './field_suffix.js'; // registers the 'field_suffix' dropdown
 
 // KerboScript is loosely typed (e.g. "text " + number is valid concatenation),
 // so we relax value type-checking. Block shapes (statement vs value vs boolean)
@@ -655,7 +656,7 @@ Blockly.defineBlocksWithJsonArray([
     message0: '%1 : %2',
     args0: [
       { type: 'input_value', name: 'OBJ' },
-      { type: 'field_input', name: 'SUFFIX', text: 'SUFFIX' },
+      { type: 'field_suffix', name: 'SUFFIX', text: 'SUFFIX' },
     ],
     inputsInline: true,
     output: null,
@@ -667,7 +668,7 @@ Blockly.defineBlocksWithJsonArray([
     message0: 'set %1 : %2 to %3',
     args0: [
       { type: 'input_value', name: 'OBJ' },
-      { type: 'field_input', name: 'SUFFIX', text: 'SUFFIX' },
+      { type: 'field_suffix', name: 'SUFFIX', text: 'SUFFIX' },
       { type: 'input_value', name: 'VALUE' },
     ],
     inputsInline: true,
