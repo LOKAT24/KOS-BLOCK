@@ -269,11 +269,20 @@ if (saved) {
 
 // ---- Toolbar actions ----
 const exampleSelect = document.querySelector('#example-select');
+const exampleGroups = new Map(); // category -> <optgroup>
 for (const ex of examples) {
+  const category = ex.category || 'Examples';
+  let group = exampleGroups.get(category);
+  if (!group) {
+    group = document.createElement('optgroup');
+    group.label = category;
+    exampleGroups.set(category, group);
+    exampleSelect.appendChild(group);
+  }
   const opt = document.createElement('option');
   opt.value = ex.id;
   opt.textContent = ex.name;
-  exampleSelect.appendChild(opt);
+  group.appendChild(opt);
 }
 exampleSelect.addEventListener('change', () => {
   const ex = examples.find((e) => e.id === exampleSelect.value);

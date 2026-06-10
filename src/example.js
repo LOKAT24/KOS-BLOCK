@@ -1,109 +1,153 @@
-// Ready-to-load example programs, built with small helpers so the serialized
-// Blockly state stays readable. Each example is { id, name, state }.
+// Ready-to-load example programs. Each example is authored as readable
+// KerboScript and converted to a Blockly workspace by the importer at load time,
+// so what you see here is exactly what the blocks round-trip to. Grouped by
+// category for the example picker.
 
-const numShadow = (n) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+import { parseKerboscript } from './parser.js';
 
-// Statement blocks
-const clearscreen = () => ({ type: 'kos_clearscreen' });
-const print = (text) => ({
-  type: 'kos_print',
-  inputs: { VALUE: { block: { type: 'text', fields: { TEXT: text } } } },
-});
-const throttle = (v) => ({ type: 'kos_lock_throttle', inputs: { VALUE: numShadow(v) } });
-const unlockThrottle = () => ({ type: 'kos_unlock_throttle' });
-const steer = (dirBlock) => ({ type: 'kos_lock_steering', inputs: { VALUE: { block: dirBlock } } });
-const unlockSteering = () => ({ type: 'kos_unlock_steering' });
-const stage = () => ({ type: 'kos_stage' });
-const wait = (s) => ({ type: 'kos_wait', inputs: { SECONDS: numShadow(s) } });
-
-// Value blocks
-const heading = (compass, pitch) => ({
-  type: 'kos_heading',
-  inputs: { COMPASS: numShadow(compass), PITCH: numShadow(pitch) },
-});
-const shipValue = (suffix) => ({ type: 'kos_ship_value', fields: { SUFFIX: suffix } });
-
-// wait until SHIP:<suffix> <op> <n>
-const waitUntilShip = (suffix, op, n) => ({
-  type: 'kos_wait_until',
-  inputs: {
-    CONDITION: {
-      block: {
-        type: 'logic_compare',
-        fields: { OP: op },
-        inputs: { A: { block: shipValue(suffix) }, B: numShadow(n) },
-      },
-    },
-  },
-});
-
-// Link a flat list of statement nodes into a `next` chain and return the head.
-function chain(blocks) {
-  for (let i = blocks.length - 1; i > 0; i--) {
-    blocks[i - 1].next = { block: blocks[i] };
-  }
-  return blocks[0];
-}
-
-function workspaceOf(blocks) {
-  const head = chain(blocks);
-  head.x = 40;
-  head.y = 40;
-  return { blocks: { languageVersion: 0, blocks: [head] } };
-}
-
-export const examples = [
+const rawExamples = [
+  // ---- Basics ------------------------------------------------------------
   {
     id: 'launch',
     name: 'Launch to space',
-    state: workspaceOf([
-      clearscreen(),
-      print('Launching!'),
-      throttle(1),
-      steer(heading(90, 90)),
-      stage(),
-      waitUntilShip('ALTITUDE', 'GT', 70000),
-      unlockSteering(),
-      unlockThrottle(),
-      print('Reached space!'),
-    ]),
+    category: 'Basics',
+    src: `CLEARSCREEN.
+PRINT "Launching!".
+LOCK THROTTLE TO 1.
+LOCK STEERING TO HEADING(90, 90).
+STAGE.
+WAIT UNTIL SHIP:ALTITUDE > 70000.
+UNLOCK STEERING.
+UNLOCK THROTTLE.
+PRINT "Reached space!".`,
   },
   {
     id: 'gravity-turn',
     name: 'Gravity turn to orbit',
-    state: workspaceOf([
-      clearscreen(),
-      print('Gravity turn launch'),
-      throttle(1),
-      steer(heading(90, 90)),
-      stage(),
-      waitUntilShip('ALTITUDE', 'GT', 1000),
-      steer(heading(90, 60)),
-      waitUntilShip('ALTITUDE', 'GT', 10000),
-      steer(heading(90, 30)),
-      waitUntilShip('APOAPSIS', 'GT', 80000),
-      throttle(0),
-      unlockSteering(),
-      print('Coasting to apoapsis'),
-    ]),
+    category: 'Basics',
+    src: `CLEARSCREEN.
+PRINT "Gravity turn launch".
+LOCK THROTTLE TO 1.
+LOCK STEERING TO HEADING(90, 90).
+STAGE.
+WAIT UNTIL SHIP:ALTITUDE > 1000.
+LOCK STEERING TO HEADING(90, 60).
+WAIT UNTIL SHIP:ALTITUDE > 10000.
+LOCK STEERING TO HEADING(90, 30).
+WAIT UNTIL SHIP:APOAPSIS > 80000.
+LOCK THROTTLE TO 0.
+UNLOCK STEERING.
+PRINT "Coasting to apoapsis".`,
   },
   {
     id: 'countdown',
     name: 'Countdown & stage',
-    state: workspaceOf([
-      clearscreen(),
-      print('T-minus 3...'),
-      wait(1),
-      print('2...'),
-      wait(1),
-      print('1...'),
-      wait(1),
-      print('Liftoff!'),
-      throttle(1),
-      stage(),
-    ]),
+    category: 'Basics',
+    src: `CLEARSCREEN.
+PRINT "T-minus 3...".
+WAIT 1.
+PRINT "2...".
+WAIT 1.
+PRINT "1...".
+WAIT 1.
+PRINT "Liftoff!".
+LOCK THROTTLE TO 1.
+STAGE.`,
+  },
+
+  // ---- Practical (PID & full programs) -----------------------------------
+  {
+    id: 'pid-hover',
+    name: 'PID altitude hover',
+    category: 'Practical (PID & full programs)',
+    src: `// Hold a target altitude by driving throttle with a PID loop.
+CLEARSCREEN.
+LOCAL targetAlt TO 100.
+LOCAL altPID TO PIDLOOP(0.05, 0.01, 0.1).
+SET altPID:SETPOINT TO targetAlt.
+SET altPID:MAXOUTPUT TO 1.
+SET altPID:MINOUTPUT TO 0.
+STAGE.
+LOCK STEERING TO UP.
+LOCK THROTTLE TO altPID:UPDATE(TIME:SECONDS, SHIP:ALTITUDE).
+UNTIL FALSE {
+  PRINT "Altitude: " + ROUND(SHIP:ALTITUDE, 1) + " m   " AT (2, 3).
+  PRINT "Throttle: " + ROUND(altPID:OUTPUT, 2) + "   " AT (2, 4).
+  WAIT 0.1.
+}`,
+  },
+  {
+    id: 'pid-landing',
+    name: 'PID soft landing',
+    category: 'Practical (PID & full programs)',
+    src: `// Soft landing: a PID loop holds a constant descent rate, then cuts throttle.
+CLEARSCREEN.
+LOCAL descentPID TO PIDLOOP(0.2, 0.0, 0.05).
+SET descentPID:SETPOINT TO -5.
+SET descentPID:MAXOUTPUT TO 1.
+SET descentPID:MINOUTPUT TO 0.
+LOCK STEERING TO UP.
+LOCK THROTTLE TO descentPID:UPDATE(TIME:SECONDS, SHIP:VERTICALSPEED).
+UNTIL ALT:RADAR < 5 {
+  PRINT "Radar alt: " + ROUND(ALT:RADAR, 1) + " m   " AT (2, 3).
+  PRINT "V-speed:   " + ROUND(SHIP:VERTICALSPEED, 2) + "   " AT (2, 4).
+  WAIT 0.05.
+}
+LOCK THROTTLE TO 0.
+UNLOCK STEERING.
+PRINT "Touchdown!".`,
+  },
+  {
+    id: 'auto-launch',
+    name: 'Auto-staging launch to orbit',
+    category: 'Practical (PID & full programs)',
+    src: `// Full ascent: auto-stage on flameout + altitude-driven gravity turn.
+CLEARSCREEN.
+LOCAL targetApo TO 80000.
+LOCK THROTTLE TO 1.
+LOCK STEERING TO HEADING(90, 90).
+STAGE.
+
+// Drop a spent stage automatically whenever thrust disappears.
+WHEN SHIP:MAXTHRUST < 0.1 THEN {
+  PRINT "Staging!".
+  STAGE.
+  PRESERVE.
+}
+
+// Pitch over smoothly as we climb until apoapsis is high enough.
+FROM { LOCAL pitch TO 90. } UNTIL SHIP:APOAPSIS > targetApo STEP { SET pitch TO 90 - 60 * (SHIP:ALTITUDE / 45000). } DO {
+  LOCK STEERING TO HEADING(90, MAX(pitch, 30)).
+  PRINT "Apoapsis: " + ROUND(SHIP:APOAPSIS, 0) + " m   " AT (2, 3).
+  WAIT 0.2.
+}
+LOCK THROTTLE TO 0.
+UNLOCK STEERING.
+PRINT "Target apoapsis reached - coasting.".`,
+  },
+  {
+    id: 'engine-readout',
+    name: 'Engine list readout',
+    category: 'Practical (PID & full programs)',
+    src: `// Iterate over the active engines and print their thrust.
+CLEARSCREEN.
+LOCAL engs TO LIST().
+LIST ENGINES IN engs.
+PRINT "Active engines: " + engs:LENGTH.
+FOR e IN engs {
+  PRINT e:NAME + ": " + ROUND(e:THRUST, 1) + " kN".
+}
+PRINT "Total thrust: " + ROUND(SHIP:AVAILABLETHRUST, 1) + " kN".`,
   },
 ];
+
+// Convert each example's source to a Blockly workspace state via the importer.
+export const examples = rawExamples.map((ex) => ({
+  id: ex.id,
+  name: ex.name,
+  category: ex.category,
+  state: parseKerboscript(ex.src).state,
+}));
 
 // Backwards-compatible default used on first load.
 export const exampleWorkspace = examples[0].state;
