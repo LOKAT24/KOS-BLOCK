@@ -123,6 +123,17 @@ body {
   pointer-events: none;
   z-index: 1;
 }
+/* The inner <code> would otherwise inherit the UA `code { font-family: monospace }`
+   rule, which both swaps the font and triggers the browser's generic-monospace
+   font-size quirk. With a unitless line-height that desyncs the highlight layer from
+   the textarea caret (horizontal drift + vertical drift down the file). Force it to
+   match the textarea exactly. */
+#code-highlight code {
+  font: inherit;
+  /* font shorthand resets these inherited props, so restore the ligature-off fix */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
 
 #code-input {
   z-index: 2;
@@ -147,6 +158,14 @@ body {
 }
 #line-flash[hidden] { display: none; }
 #line-flash.fade { opacity: 0; }
+
+/* Transient gold outline applied to a block when you navigate to it from the text
+   editor. Self-clearing (JS removes the class), so it never lingers like a real
+   Blockly selection. */
+.kos-flash > .blocklyPath {
+  stroke: #d4a017 !important;
+  stroke-width: 3px !important;
+}
 
 /* Syntax highlight tokens */
 .tok-comment { color: #6a7787; font-style: italic; }

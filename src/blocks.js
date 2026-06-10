@@ -563,6 +563,29 @@ const COLOR_VAR = '#a55b80';
 // ---- P1 batch: generic LOCK, general FROM loop, ROUND to places ----
 Blockly.defineBlocksWithJsonArray([
   {
+    type: 'kos_local_declare',
+    message0: '%1 %2 to %3',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'SCOPE',
+        options: [
+          ['local', 'LOCAL'],
+          ['global', 'GLOBAL'],
+        ],
+      },
+      { type: 'field_variable', name: 'VAR', variable: 'value' },
+      { type: 'input_value', name: 'VALUE' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_VAR,
+    tooltip:
+      'Declare a variable in the current scope: LOCAL is visible only inside the ' +
+      'enclosing braces/function; GLOBAL is visible everywhere.',
+  },
+  {
     type: 'kos_lock_var',
     message0: 'lock %1 to %2',
     args0: [

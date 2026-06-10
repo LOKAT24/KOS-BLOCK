@@ -53,8 +53,9 @@ kos.init = function (workspace) {
       for (const model of block.getVarModels()) excludedIds.add(model.getId());
     }
   }
-  // LOCK and FOR..IN define their own variable, so it must not also be DECLAREd.
-  for (const type of ['kos_lock_var', 'kos_for_in']) {
+  // LOCK, FOR..IN and LOCAL/GLOBAL declarations define their own variable, so
+  // it must not also be hoisted into the file-top DECLARE block.
+  for (const type of ['kos_lock_var', 'kos_for_in', 'kos_local_declare']) {
     for (const block of workspace.getBlocksByType(type, false)) {
       const id = block.getFieldValue('VAR');
       if (id) excludedIds.add(id);
@@ -461,6 +462,13 @@ kos.forBlock['kos_target_value'] = function (block) {
 };
 
 // P1: generic LOCK, FROM loop, ROUND to places
+kos.forBlock['kos_local_declare'] = function (block, gen) {
+  const scope = block.getFieldValue('SCOPE') || 'LOCAL';
+  const name = gen.nameDB_.getName(block.getFieldValue('VAR'), Blockly.Names.NameType.VARIABLE);
+  const value = gen.valueToCode(block, 'VALUE', kos.ORDER_NONE) || '0';
+  return `${scope} ${name} TO ${value}.\n`;
+};
+
 kos.forBlock['kos_lock_var'] = function (block, gen) {
   const name = gen.nameDB_.getName(block.getFieldValue('VAR'), Blockly.Names.NameType.VARIABLE);
   const value = gen.valueToCode(block, 'VALUE', kos.ORDER_NONE) || '0';

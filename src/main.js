@@ -183,26 +183,30 @@ function blockIdForLine(line) {
   }
   return found;
 }
-let deselectTimer = 0;
+// Transient gold outline on the navigated-to block. We deliberately do NOT use
+// Blockly's selection here: a real selection lingers until the user clicks the
+// canvas, and survives reparses, so navigating from the text left blocks stuck
+// highlighted. A self-removing CSS class can't get stuck.
+let flashedBlock = null;
+let flashTimer = 0;
+function clearBlockFlash() {
+  const root = flashedBlock && flashedBlock.getSvgRoot && flashedBlock.getSvgRoot();
+  if (root) root.classList.remove('kos-flash');
+  flashedBlock = null;
+}
 function navigateToBlockFromCaret() {
-  if (navigating) return;
   const id = blockIdForLine(caretLine());
   if (!id) return;
   const block = workspace.getBlockById(id);
   if (!block) return;
-  navigating = true;
+  clearBlockFlash();
   workspace.centerOnBlock(id);
-  block.select();
-  setTimeout(() => (navigating = false), 60);
-  // Transient highlight: drop the selection after a moment so it doesn't linger.
-  clearTimeout(deselectTimer);
-  deselectTimer = setTimeout(() => {
-    try {
-      if (Blockly.getSelected() === block) block.unselect();
-    } catch {
-      /* block may be gone */
-    }
-  }, 1500);
+  const root = block.getSvgRoot && block.getSvgRoot();
+  if (!root) return;
+  root.classList.add('kos-flash');
+  flashedBlock = block;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(clearBlockFlash, 1200);
 }
 codeInput.addEventListener('click', navigateToBlockFromCaret);
 codeInput.addEventListener('keyup', (e) => {

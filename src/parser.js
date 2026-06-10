@@ -452,15 +452,22 @@ export function parseKerboscript(src) {
     return null; // collected separately; not part of the statement chain
   }
 
-  // name (IS|TO) expr [, name (IS|TO) expr]* .  -> array of variables_set nodes
-  function parseDeclList() {
+  // name (IS|TO) expr [, name (IS|TO) expr]* .  -> array of kos_local_declare nodes.
+  // `scope` is the LOCAL/GLOBAL keyword that introduced the list; it is preserved
+  // so the declaration round-trips inline instead of being hoisted to a file-top
+  // DECLARE.
+  function parseDeclList(scope) {
     const nodes = [];
     do {
       if (peek().type !== 'ident') break;
       const name = next().value;
       if (isKw('IS') || isKw('TO')) next();
       const value = parseExpr();
-      nodes.push({ type: 'variables_set', fields: { VAR: varField(name) }, inputs: { VALUE: w(value) } });
+      nodes.push({
+        type: 'kos_local_declare',
+        fields: { SCOPE: scope, VAR: varField(name) },
+        inputs: { VALUE: w(value) },
+      });
     } while (isOp(',') && next());
     eatDot();
     return nodes;
@@ -518,8 +525,8 @@ export function parseKerboscript(src) {
 
     if ((isKw('LOCAL') || isKw('GLOBAL')) && peek(1).type === 'ident' &&
         (isKw('IS', 2) || isKw('TO', 2))) {
-      next(); // LOCAL / GLOBAL
-      return parseDeclList();
+      const scope = next().value.toUpperCase(); // LOCAL / GLOBAL
+      return parseDeclList(scope);
     }
 
     if (isKw('FOR') && peek(1).type === 'ident') {

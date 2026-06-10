@@ -85,6 +85,7 @@ export const toolbox = {
         },
         { kind: 'block', type: 'kos_for_in' },
         { kind: 'block', type: 'kos_break' },
+        { kind: 'block', type: 'kos_local_declare', inputs: { VALUE: num(0) } },
         { kind: 'block', type: 'kos_lock_var', inputs: { VALUE: num(0) } },
         { kind: 'block', type: 'kos_list_things' },
         { kind: 'block', type: 'kos_list_new' },
