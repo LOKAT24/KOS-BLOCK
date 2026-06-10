@@ -53,10 +53,12 @@ kos.init = function (workspace) {
       for (const model of block.getVarModels()) excludedIds.add(model.getId());
     }
   }
-  // LOCK defines its own variable, so it must not also be DECLAREd at the top.
-  for (const block of workspace.getBlocksByType('kos_lock_var', false)) {
-    const id = block.getFieldValue('VAR');
-    if (id) excludedIds.add(id);
+  // LOCK and FOR..IN define their own variable, so it must not also be DECLAREd.
+  for (const type of ['kos_lock_var', 'kos_for_in']) {
+    for (const block of workspace.getBlocksByType(type, false)) {
+      const id = block.getFieldValue('VAR');
+      if (id) excludedIds.add(id);
+    }
   }
 
   // Declare every other user variable at the top of the file. KerboScript has
@@ -508,6 +510,57 @@ kos.forBlock['kos_pid_update'] = function (block, gen) {
   const time = gen.valueToCode(block, 'TIME', kos.ORDER_NONE) || 'TIME:SECONDS';
   const input = gen.valueToCode(block, 'INPUT', kos.ORDER_NONE) || '0';
   return [`${obj}:UPDATE(${time}, ${input})`, kos.ORDER_FUNCTION_CALL];
+};
+
+// P3: vectors, lists, FOR..IN
+kos.forBlock['kos_vec_op'] = function (block, gen) {
+  const op = block.getFieldValue('OP');
+  const a = gen.valueToCode(block, 'A', kos.ORDER_NONE) || 'V(0,0,0)';
+  const b = gen.valueToCode(block, 'B', kos.ORDER_NONE) || 'V(0,0,0)';
+  return [`${op}(${a}, ${b})`, kos.ORDER_FUNCTION_CALL];
+};
+
+kos.forBlock['kos_arctan2'] = function (block, gen) {
+  const y = gen.valueToCode(block, 'Y', kos.ORDER_NONE) || '0';
+  const x = gen.valueToCode(block, 'X', kos.ORDER_NONE) || '0';
+  return [`ARCTAN2(${y}, ${x})`, kos.ORDER_FUNCTION_CALL];
+};
+
+kos.forBlock['kos_facing_vector'] = function (block) {
+  return [`SHIP:FACING:${block.getFieldValue('VEC')}`, kos.ORDER_FUNCTION_CALL];
+};
+
+kos.forBlock['kos_list_new'] = function () {
+  return ['LIST()', kos.ORDER_FUNCTION_CALL];
+};
+
+kos.forBlock['kos_list_add'] = function (block, gen) {
+  const list = gen.valueToCode(block, 'LIST', kos.ORDER_FUNCTION_CALL) || 'myList';
+  const value = gen.valueToCode(block, 'VALUE', kos.ORDER_NONE) || '0';
+  return `${list}:ADD(${value}).\n`;
+};
+
+kos.forBlock['kos_list_things'] = function (block, gen) {
+  const name = gen.nameDB_.getName(block.getFieldValue('VAR'), Blockly.Names.NameType.VARIABLE);
+  return `LIST ${block.getFieldValue('KIND')} IN ${name}.\n`;
+};
+
+kos.forBlock['kos_for_in'] = function (block, gen) {
+  const name = gen.nameDB_.getName(block.getFieldValue('VAR'), Blockly.Names.NameType.VARIABLE);
+  const list = gen.valueToCode(block, 'LIST', kos.ORDER_NONE) || 'myList';
+  const body = gen.statementToCode(block, 'DO');
+  return `FOR ${name} IN ${list} {\n${body}}\n`;
+};
+
+// P4: program control + raw flight control
+kos.forBlock['kos_runpath'] = function (block) {
+  const path = block.getFieldValue('PATH').replace(/"/g, '');
+  return `RUNPATH("${path}").\n`;
+};
+
+kos.forBlock['kos_raw_control'] = function (block, gen) {
+  const value = gen.valueToCode(block, 'VALUE', kos.ORDER_NONE) || '0';
+  return `SET SHIP:CONTROL:${block.getFieldValue('AXIS')} TO ${value}.\n`;
 };
 
 // Time warp

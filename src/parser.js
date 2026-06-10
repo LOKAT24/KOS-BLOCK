@@ -36,6 +36,11 @@ const SASMODES = new Set([
   'RADIALOUT', 'RADIALIN', 'TARGET', 'ANTITARGET', 'MANEUVER',
 ]);
 const WARP_MODES = new Set(['RAILS', 'PHYSICS']);
+const LIST_KINDS = new Set(['ENGINES', 'PARTS', 'RESOURCES', 'BODIES', 'TARGETS', 'PROCESSORS']);
+const CONTROL_AXES = new Set([
+  'PILOTMAINTHROTTLE', 'MAINTHROTTLE', 'YAW', 'PITCH', 'ROLL', 'FORE', 'STARBOARD',
+  'TOP', 'WHEELSTEER', 'WHEELTHROTTLE', 'NEUTRALIZE',
+]);
 
 const MATH_SINGLE = { SQRT: 'ROOT', ABS: 'ABS', LN: 'LN', LOG10: 'LOG10' };
 const MATH_TRIG = { SIN: 'SIN', COS: 'COS', TAN: 'TAN', ARCSIN: 'ASIN', ARCCOS: 'ACOS', ARCTAN: 'ATAN' };
@@ -109,9 +114,20 @@ export function parseKerboscript(src) {
   const report = new Map();
   const variables = new Map(); // name(lower) -> {name, id}
 
+  // Pre-scan user function names so calls to them aren't reported as unknown.
+  const userFunctions = new Set();
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i].type === 'ident' && tokens[i].value.toUpperCase() === 'FUNCTION' &&
+        tokens[i + 1].type === 'ident') {
+      userFunctions.add(tokens[i + 1].value.toLowerCase());
+    }
+  }
+
   // Source map: statement block id -> 1-based source line (for editor navigation).
   const lineMap = {};
   let blockId = 0;
+  // Function definitions are hat blocks (no prev/next), placed as separate top-level blocks.
+  const pendingDefs = [];
   const lineStarts = [0];
   for (let k = 0; k < src.length; k++) if (src[k] === '\n') lineStarts.push(k + 1);
   function lineOf(offset) {
@@ -143,9 +159,9 @@ export function parseKerboscript(src) {
   }
   // The base object of a suffix chain: a built-in singleton or a user variable.
   function baseObj(name) {
-    if (BUILTIN_OBJECTS.has(name.toUpperCase())) {
-      return { type: 'kos_builtin', fields: { BUILTIN: name.toUpperCase() } };
-    }
+    const u = name.toUpperCase();
+    if (BUILTIN_OBJECTS.has(u)) return { type: 'kos_builtin', fields: { BUILTIN: u } };
+    if (DIRECTIONS.has(u)) return { type: 'kos_direction', fields: { DIR: u } };
     return varRef(name);
   }
 
@@ -295,7 +311,13 @@ export function parseKerboscript(src) {
     if ((upper === 'MIN' || upper === 'MAX') && args.length === 2) return { type: 'kos_minmax', fields: { OP: upper }, inputs: { A: A(0), B: A(1) } };
     if (upper === 'MOD' && args.length === 2) return { type: 'math_modulo', inputs: { DIVIDEND: A(0), DIVISOR: A(1) } };
     if (upper === 'PIDLOOP' && args.length === 3) return { type: 'kos_pidloop', inputs: { KP: A(0), KI: A(1), KD: A(2) } };
-    addReport(`function: ${name}()`);
+    if ((upper === 'VDOT' || upper === 'VCRS' || upper === 'VANG') && args.length === 2) {
+      return { type: 'kos_vec_op', fields: { OP: upper }, inputs: { A: A(0), B: A(1) } };
+    }
+    if (upper === 'ARCTAN2' && args.length === 2) return { type: 'kos_arctan2', inputs: { Y: A(0), X: A(1) } };
+    if (upper === 'LIST' && args.length === 0) return { type: 'kos_list_new' };
+    // Calls to user-defined functions stay as raw text (they generate correctly).
+    if (!userFunctions.has(name.toLowerCase())) addReport(`function: ${name}()`);
     return rawValueFrom(startTok);
   }
 
@@ -331,6 +353,9 @@ export function parseKerboscript(src) {
     }
     if (root === 'SHIP') {
       if (SHIP_SUFFIXES.has(rest)) return { type: 'kos_ship_value', fields: { SUFFIX: rest } };
+      if (rest === 'FACING:FOREVECTOR' || rest === 'FACING:STARVECTOR' || rest === 'FACING:TOPVECTOR') {
+        return { type: 'kos_facing_vector', fields: { VEC: rest.slice(7) } };
+      }
       if (rest.startsWith('ORBIT:') && ORBIT_SUFFIXES.has(rest.slice(6))) {
         return { type: 'kos_orbit_value', fields: { SRC: 'SHIP', SUFFIX: rest.slice(6) } };
       }
@@ -372,7 +397,7 @@ export function parseKerboscript(src) {
       next();
     }
     const text = src.slice(startTok.start, tokens[pos - 1].end).trim();
-    addReport(reportText || `statement: ${firstLine(text)}`);
+    if (reportText !== false) addReport(reportText || `statement: ${firstLine(text)}`);
     return text
       .split('\n')
       .map((line) => line.trim())
@@ -392,6 +417,39 @@ export function parseKerboscript(src) {
     if (!stmts.length) return null;
     for (let i = stmts.length - 1; i > 0; i--) stmts[i - 1].next = { block: stmts[i] };
     return stmts[0];
+  }
+
+  // DECLARE FUNCTION name { DECLARE PARAMETER p... <body> } -> procedures_defnoreturn.
+  // RETURN statements stay as raw blocks inside the body (they generate correctly),
+  // which keeps the reconstruction simple and round-trip safe.
+  function parseFunctionDef(startTok) {
+    const defLine = lineOf(startTok.start);
+    next(); // DECLARE
+    next(); // FUNCTION
+    const name = peek().type === 'ident' ? next().value : 'func';
+    if (isOp('{')) next();
+    const params = [];
+    while (isKw('DECLARE') && isKw('PARAMETER', 1)) {
+      next(); next(); // DECLARE PARAMETER
+      do {
+        if (peek().type === 'ident') {
+          const pn = next().value;
+          params.push({ name: pn, id: varField(pn).id });
+          if (isKw('IS') || isKw('TO')) { next(); parseExpr(); } // discard default value
+        }
+      } while (isOp(',') && next());
+      eatDot();
+    }
+    const body = parseStatements(true);
+    if (isOp('}')) next();
+    eatDot();
+    const node = { type: 'procedures_defnoreturn', fields: { NAME: name }, id: 'p' + blockId++ };
+    lineMap[node.id] = defLine;
+    if (params.length) node.extraState = { params };
+    const head = chain(body);
+    if (head) node.inputs = { STACK: w(head) };
+    pendingDefs.push(node);
+    return null; // collected separately; not part of the statement chain
   }
 
   // name (IS|TO) expr [, name (IS|TO) expr]* .  -> array of variables_set nodes
@@ -462,6 +520,39 @@ export function parseKerboscript(src) {
         (isKw('IS', 2) || isKw('TO', 2))) {
       next(); // LOCAL / GLOBAL
       return parseDeclList();
+    }
+
+    if (isKw('FOR') && peek(1).type === 'ident') {
+      next();
+      const varName = next().value;
+      if (isKw('IN')) next();
+      const listExpr = parseExpr();
+      const body = isOp('{') ? parseBlock() : [];
+      eatDot();
+      const node = { type: 'kos_for_in', fields: { VAR: varField(varName) }, inputs: { LIST: w(listExpr) } };
+      const head = chain(body);
+      if (head) node.inputs.DO = w(head);
+      return node;
+    }
+
+    if (isKw('LIST') && peek(1).type === 'ident' &&
+        LIST_KINDS.has(peek(1).value.toUpperCase()) && isKw('IN', 2) && peek(3).type === 'ident') {
+      next();
+      const kind = next().value.toUpperCase();
+      next(); // IN
+      const v = next().value;
+      eatDot();
+      return { type: 'kos_list_things', fields: { KIND: kind, VAR: varField(v) } };
+    }
+
+    if ((isKw('RUNPATH') || isKw('RUNONCEPATH')) && isOp('(', 1)) {
+      next();
+      const args = parseArgs();
+      eatDot();
+      if (args.length === 1 && args[0].type === 'text') {
+        return { type: 'kos_runpath', fields: { PATH: args[0].fields.TEXT } };
+      }
+      return { type: 'kos_raw', fields: { CODE: src.slice(startTok.start, tokens[pos - 1].end).trim() } };
     }
 
     if (isKw('WHEN')) {
@@ -545,6 +636,12 @@ export function parseKerboscript(src) {
             const m = next().value.slice(1, -1).toUpperCase(); eatDot();
             return { type: 'kos_warp_mode', fields: { MODE: m } };
           }
+          // Dedicated raw-control tile: SET SHIP:CONTROL:<axis> TO value.
+          if (lhs[0].toUpperCase() === 'SHIP' && restU.startsWith('CONTROL:') &&
+              CONTROL_AXES.has(restU.slice(8))) {
+            const value = parseExpr(); eatDot();
+            return { type: 'kos_raw_control', fields: { AXIS: restU.slice(8) }, inputs: { VALUE: w(value) } };
+          }
           // Suffix assignment: SET obj:suffix TO value.
           const value = parseExpr(); eatDot();
           return { type: 'kos_suffix_set', fields: { SUFFIX: restU }, inputs: { OBJ: w(baseObj(lhs[0])), VALUE: w(value) } };
@@ -555,7 +652,7 @@ export function parseKerboscript(src) {
 
     if (isKw('DECLARE')) {
       // DECLARE FUNCTION -> raw (whole function); DECLARE name TO expr -> set/skip
-      if (isKw('FUNCTION', 1)) return rawStatement(startTok, 'DECLARE FUNCTION (imported as raw blocks)');
+      if (isKw('FUNCTION', 1)) return parseFunctionDef(startTok);
       next(); // DECLARE
       if (isKw('LOCAL') || isKw('GLOBAL')) next();
       if (peek().type === 'ident' && (isKw('TO', 1) || isKw('IS', 1))) {
@@ -595,6 +692,8 @@ export function parseKerboscript(src) {
     if (isKw('STAGE')) { next(); eatDot(); return { type: 'kos_stage' }; }
     if (isKw('CLEARSCREEN')) { next(); eatDot(); return { type: 'kos_clearscreen' }; }
     if (isKw('BREAK')) { next(); eatDot(); return { type: 'kos_break' }; }
+    // RETURN is kept as a raw line (no dedicated block); it is a known keyword.
+    if (isKw('RETURN')) return rawStatement(startTok, false);
     // PRESERVE is handled by the enclosing WHEN; elsewhere keep it as a raw line.
     if (isKw('PRESERVE')) { next(); eatDot(); return { type: 'kos_raw', fields: { CODE: 'PRESERVE.' } }; }
 
@@ -641,6 +740,23 @@ export function parseKerboscript(src) {
       return { type: 'kos_raw', fields: { CODE: `${word} ${state}.` } };
     }
 
+    // list:ADD(value).  -> kos_list_add
+    if (peek().type === 'ident') {
+      const save = pos;
+      const recv = [next().value];
+      while (isOp(':') && peek(1).type === 'ident') { next(); recv.push(next().value); }
+      if (recv[recv.length - 1].toUpperCase() === 'ADD' && isOp('(')) {
+        const args = parseArgs();
+        eatDot();
+        if (args.length === 1) {
+          const r = recv.slice(0, -1);
+          const obj = r.length === 1 ? baseObj(r[0]) : mapSuffixChain(r, startTok);
+          return { type: 'kos_list_add', inputs: { VALUE: w(args[0]), LIST: w(obj) } };
+        }
+      }
+      pos = save; // not a list:ADD statement
+    }
+
     return rawStatement(startTok);
   }
 
@@ -668,6 +784,14 @@ export function parseKerboscript(src) {
   const top = chain(parseStatements(false));
   const state = { blocks: { languageVersion: 0, blocks: [] } };
   if (top) { top.x = 40; top.y = 40; state.blocks.blocks.push(top); }
+  // Function definitions are standalone hat blocks, laid out to the side.
+  let defY = 40;
+  for (const def of pendingDefs) {
+    def.x = 520;
+    def.y = defY;
+    defY += 240;
+    state.blocks.blocks.push(def);
+  }
   if (variables.size) state.variables = [...variables.values()];
 
   return {

@@ -727,3 +727,142 @@ Blockly.defineBlocksWithJsonArray([
     tooltip: 'Stop any active time warp (KUNIVERSE:TIMEWARP:CANCELWARP).',
   },
 ]);
+
+// ---- P3 + P4 batch: vectors, lists/FOR..IN, RUNPATH, raw control ----
+Blockly.defineBlocksWithJsonArray([
+  // Vector math
+  {
+    type: 'kos_vec_op',
+    message0: '%1 ( %2 , %3 )',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'OP',
+        options: [['dot (VDOT)', 'VDOT'], ['cross (VCRS)', 'VCRS'], ['angle (VANG)', 'VANG']],
+      },
+      { type: 'input_value', name: 'A' },
+      { type: 'input_value', name: 'B' },
+    ],
+    inputsInline: true,
+    output: null,
+    colour: COLOR_SENSOR,
+    tooltip: 'Vector operation: VDOT (dot product), VCRS (cross product), VANG (angle in degrees).',
+  },
+  {
+    type: 'kos_arctan2',
+    message0: 'arctan2 ( y %1 , x %2 )',
+    args0: [
+      { type: 'input_value', name: 'Y', check: 'Number' },
+      { type: 'input_value', name: 'X', check: 'Number' },
+    ],
+    inputsInline: true,
+    output: 'Number',
+    colour: COLOR_MATH,
+    tooltip: 'Two-argument arctangent in degrees: ARCTAN2(y, x).',
+  },
+  {
+    type: 'kos_facing_vector',
+    message0: 'ship facing %1',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'VEC',
+        options: [['forward', 'FOREVECTOR'], ['starboard', 'STARVECTOR'], ['top', 'TOPVECTOR']],
+      },
+    ],
+    output: null,
+    colour: COLOR_SENSOR,
+    tooltip: 'A unit vector of the ship orientation: SHIP:FACING:FOREVECTOR / STARVECTOR / TOPVECTOR.',
+  },
+
+  // Lists + iteration
+  {
+    type: 'kos_list_new',
+    message0: 'new empty list',
+    output: null,
+    colour: COLOR_SENSOR,
+    tooltip: 'Create a new empty list: LIST().',
+  },
+  {
+    type: 'kos_list_add',
+    message0: 'add %1 to list %2',
+    args0: [
+      { type: 'input_value', name: 'VALUE' },
+      { type: 'input_value', name: 'LIST' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_SENSOR,
+    tooltip: 'Append a value to a list: list:ADD(value).',
+  },
+  {
+    type: 'kos_list_things',
+    message0: 'list %1 in %2',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'KIND',
+        options: [
+          ['engines', 'ENGINES'], ['parts', 'PARTS'], ['resources', 'RESOURCES'],
+          ['bodies', 'BODIES'], ['targets', 'TARGETS'], ['processors', 'PROCESSORS'],
+        ],
+      },
+      { type: 'field_variable', name: 'VAR', variable: 'items' },
+    ],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_FLOW,
+    tooltip: 'Gather game objects into a list variable: LIST ENGINES IN myList.',
+  },
+  {
+    type: 'kos_for_in',
+    message0: 'for each %1 in %2',
+    args0: [
+      { type: 'field_variable', name: 'VAR', variable: 'item' },
+      { type: 'input_value', name: 'LIST' },
+    ],
+    message1: 'do %1',
+    args1: [{ type: 'input_statement', name: 'DO' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_FLOW,
+    tooltip: 'Iterate over each element of a list: FOR item IN list { ... }.',
+  },
+
+  // Program / raw control
+  {
+    type: 'kos_runpath',
+    message0: 'run program %1',
+    args0: [{ type: 'field_input', name: 'PATH', text: 'program.ks' }],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_FLOW,
+    tooltip: 'Run another script file: RUNPATH("file.ks").',
+  },
+  {
+    type: 'kos_raw_control',
+    message0: 'set ship control %1 to %2',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'AXIS',
+        options: [
+          ['pilot main throttle', 'PILOTMAINTHROTTLE'],
+          ['main throttle', 'MAINTHROTTLE'],
+          ['yaw', 'YAW'], ['pitch', 'PITCH'], ['roll', 'ROLL'],
+          ['fore', 'FORE'], ['starboard', 'STARBOARD'], ['top', 'TOP'],
+          ['wheel steer', 'WHEELSTEER'], ['wheel throttle', 'WHEELTHROTTLE'],
+          ['neutralize', 'NEUTRALIZE'],
+        ],
+      },
+      { type: 'input_value', name: 'VALUE' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLOR_FLIGHT,
+    tooltip: 'Directly set a raw flight control axis: SET SHIP:CONTROL:... TO value.',
+  },
+]);
