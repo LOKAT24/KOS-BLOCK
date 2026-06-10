@@ -89,18 +89,64 @@ body {
 }
 .muted { color: var(--muted); font-weight: 400; }
 
-#codeOutput {
+/* Editor: a transparent textarea overlaid on a highlighted <pre> */
+#editor-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#code-highlight,
+#code-input {
+  position: absolute;
+  inset: 0;
   margin: 0;
   padding: 14px;
-  overflow: auto;
-  flex: 1 1 auto;
+  border: 0;
   font-family: "Cascadia Code", "Consolas", monospace;
   font-size: 13px;
   line-height: 1.55;
-  color: #c8d3df;
+  letter-spacing: normal;
   white-space: pre;
   tab-size: 2;
+  -moz-tab-size: 2;
+  /* Disable ligatures so the textarea (caret) and the highlighted <pre>
+     keep identical per-character advance widths and stay aligned. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  overflow: auto;
 }
+
+#code-highlight {
+  color: #c8d3df;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#code-input {
+  z-index: 2;
+  background: transparent;
+  color: transparent;
+  caret-color: #e6edf3;
+  resize: none;
+  outline: none;
+}
+#code-input::selection { background: rgba(78, 161, 255, 0.35); }
+
+#line-flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(212, 160, 23, 0.22);
+  border-left: 3px solid #d4a017;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 1;
+  transition: opacity 0.6s ease;
+}
+#line-flash[hidden] { display: none; }
+#line-flash.fade { opacity: 0; }
 
 /* Syntax highlight tokens */
 .tok-comment { color: #6a7787; font-style: italic; }

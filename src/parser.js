@@ -109,6 +109,22 @@ export function parseKerboscript(src) {
   const report = new Map();
   const variables = new Map(); // name(lower) -> {name, id}
 
+  // Source map: statement block id -> 1-based source line (for editor navigation).
+  const lineMap = {};
+  let blockId = 0;
+  const lineStarts = [0];
+  for (let k = 0; k < src.length; k++) if (src[k] === '\n') lineStarts.push(k + 1);
+  function lineOf(offset) {
+    let lo = 0;
+    let hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  }
+
   function addReport(text) {
     const item = report.get(text);
     if (item) item.count++;
@@ -634,9 +650,16 @@ export function parseKerboscript(src) {
       if (insideBlock && isOp('}')) break;
       if (isOp('.')) { next(); continue; } // stray terminator
       const before = pos;
+      const startLine = lineOf(peek().start);
       const node = parseStatement();
-      if (Array.isArray(node)) stmts.push(...node);
-      else if (node) stmts.push(node);
+      const produced = Array.isArray(node) ? node : node ? [node] : [];
+      produced.forEach((nd, k) => {
+        if (!nd.id) {
+          nd.id = 'p' + blockId++;
+          lineMap[nd.id] = startLine + k;
+        }
+        stmts.push(nd);
+      });
       if (pos === before) next(); // guard against no-progress
     }
     return stmts;
@@ -649,6 +672,7 @@ export function parseKerboscript(src) {
 
   return {
     state,
+    lineMap,
     report: [...report.values()].sort((a, b) => a.text.localeCompare(b.text)),
   };
 }

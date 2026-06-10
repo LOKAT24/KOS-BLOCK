@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly';
 import './style.css';
 import './blocks.js';
-import { kos } from './generator.js';
+import { kos, generateWithSourceMap } from './generator.js';
 import { toolbox } from './toolbox.js';
 import { examples, exampleWorkspace } from './example.js';
 import { highlight } from './highlight.js';
@@ -31,18 +31,20 @@ const workspace = Blockly.inject('blocklyDiv', {
   }),
 });
 
-const codeEl = document.querySelector('#codeOutput code');
+const codeInput = document.querySelector('#code-input');
+const codeHighlightEl = document.querySelector('#code-highlight code');
+const codeHighlightPre = document.querySelector('#code-highlight');
+const lineFlash = document.querySelector('#line-flash');
 const lineCountEl = document.querySelector('#line-count');
 
-function regenerate() {
-  const code = kos.workspaceToCode(workspace);
-  codeEl.innerHTML = code
-    ? highlight(code)
-    : '<span class="tok-comment">// Drag blocks to build your flight program</span>';
-  const lines = code ? code.trimEnd().split('\n').length : 0;
-  lineCountEl.textContent = `${lines} line${lines === 1 ? '' : 's'}`;
+let currentLineMap = {}; // block id -> 1-based line
+let lineToBlock = []; // sorted [{ line, id }]
+let applyingBlocksToText = false; // guard: text update came from blocks
+let applyingTextToBlocks = false; // guard: block change came from parsing text
+let navigating = false; // guard: text<->block navigation in progress
+let parseTimer = 0;
 
-  // Refresh validation warnings without re-triggering the change listener.
+function runValidation() {
   Blockly.Events.disable();
   try {
     validate(workspace);
@@ -51,16 +53,72 @@ function regenerate() {
   }
 }
 
+function updateHighlightLayer() {
+  const text = codeInput.value;
+  codeHighlightEl.innerHTML = text
+    ? highlight(text)
+    : '<span class="tok-comment">// Drag blocks, or type KerboScript here</span>';
+  const lines = text ? text.replace(/\n$/, '').split('\n').length : 0;
+  lineCountEl.textContent = `${lines} line${lines === 1 ? '' : 's'}`;
+  codeHighlightPre.scrollTop = codeInput.scrollTop;
+  codeHighlightPre.scrollLeft = codeInput.scrollLeft;
+}
+
+function rebuildLineIndex() {
+  lineToBlock = Object.entries(currentLineMap)
+    .map(([id, line]) => ({ id, line }))
+    .sort((a, b) => a.line - b.line);
+}
+
+// Blocks -> canonical text + fresh source map.
+function renderFromBlocks() {
+  const { code, map } = generateWithSourceMap(workspace);
+  applyingBlocksToText = true;
+  codeInput.value = code;
+  applyingBlocksToText = false;
+  updateHighlightLayer();
+  currentLineMap = map;
+  rebuildLineIndex();
+  runValidation();
+}
+
+// Text -> blocks (debounced). Keeps the user's exact text; rebuilds blocks + map.
+function applyTextToBlocks() {
+  let result;
+  try {
+    result = parseKerboscript(codeInput.value);
+  } catch {
+    return;
+  }
+  applyingTextToBlocks = true;
+  Blockly.Events.disable();
+  try {
+    workspace.clear();
+    Blockly.serialization.workspaces.load(result.state, workspace);
+  } finally {
+    Blockly.Events.enable();
+    applyingTextToBlocks = false;
+  }
+  currentLineMap = result.lineMap || {};
+  rebuildLineIndex();
+  runValidation();
+  saveState();
+}
+
 function saveState() {
   const state = Blockly.serialization.workspaces.save(workspace);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-// Regenerate code and persist on every meaningful change.
 workspace.addChangeListener((event) => {
+  if (event.type === Blockly.Events.SELECTED) {
+    handleBlockSelected(event);
+    return;
+  }
   if (workspace.isDragging()) return;
   if (event.isUiEvent) return;
-  regenerate();
+  if (applyingTextToBlocks) return; // our own load, not a user edit
+  renderFromBlocks();
   saveState();
 });
 
@@ -72,7 +130,125 @@ function loadState(state) {
   } finally {
     Blockly.Events.enable();
   }
-  regenerate();
+  renderFromBlocks();
+}
+
+// ---- Editor input: highlight immediately, parse to blocks after a pause ----
+codeInput.addEventListener('input', () => {
+  if (applyingBlocksToText) return;
+  updateHighlightLayer();
+  clearTimeout(parseTimer);
+  parseTimer = setTimeout(() => {
+    applyTextToBlocks();
+  }, 500);
+});
+codeInput.addEventListener('scroll', () => {
+  codeHighlightPre.scrollTop = codeInput.scrollTop;
+  codeHighlightPre.scrollLeft = codeInput.scrollLeft;
+});
+
+// Tab inserts two spaces (matching the generator's indent); Shift+Tab outdents.
+codeInput.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  e.preventDefault();
+  const start = codeInput.selectionStart;
+  const end = codeInput.selectionEnd;
+  const val = codeInput.value;
+  if (!e.shiftKey) {
+    codeInput.value = val.slice(0, start) + '  ' + val.slice(end);
+    codeInput.selectionStart = codeInput.selectionEnd = start + 2;
+  } else {
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    let removed = 0;
+    while (removed < 2 && val[lineStart + removed] === ' ') removed++;
+    if (!removed) return;
+    codeInput.value = val.slice(0, lineStart) + val.slice(lineStart + removed);
+    const caret = Math.max(lineStart, start - removed);
+    codeInput.selectionStart = codeInput.selectionEnd = caret;
+  }
+  updateHighlightLayer();
+  clearTimeout(parseTimer);
+  parseTimer = setTimeout(applyTextToBlocks, 500);
+});
+
+// ---- Navigation: click in text -> locate block ----
+function caretLine() {
+  return codeInput.value.slice(0, codeInput.selectionStart).split('\n').length;
+}
+function blockIdForLine(line) {
+  let found = null;
+  for (const entry of lineToBlock) {
+    if (entry.line <= line) found = entry.id;
+    else break;
+  }
+  return found;
+}
+let deselectTimer = 0;
+function navigateToBlockFromCaret() {
+  if (navigating) return;
+  const id = blockIdForLine(caretLine());
+  if (!id) return;
+  const block = workspace.getBlockById(id);
+  if (!block) return;
+  navigating = true;
+  workspace.centerOnBlock(id);
+  block.select();
+  setTimeout(() => (navigating = false), 60);
+  // Transient highlight: drop the selection after a moment so it doesn't linger.
+  clearTimeout(deselectTimer);
+  deselectTimer = setTimeout(() => {
+    try {
+      if (Blockly.getSelected() === block) block.unselect();
+    } catch {
+      /* block may be gone */
+    }
+  }, 1500);
+}
+codeInput.addEventListener('click', navigateToBlockFromCaret);
+codeInput.addEventListener('keyup', (e) => {
+  if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') navigateToBlockFromCaret();
+});
+
+// ---- Navigation: select a block -> flash its line in the text ----
+function lineForBlock(block) {
+  let b = block;
+  while (b) {
+    if (currentLineMap[b.id] != null) return currentLineMap[b.id];
+    b = b.getParent();
+  }
+  return null;
+}
+function handleBlockSelected(event) {
+  if (navigating || !event.newElementId) return;
+  const block = workspace.getBlockById(event.newElementId);
+  if (!block) return;
+  const line = lineForBlock(block);
+  if (!line) return;
+  navigating = true;
+  flashTextLine(line);
+  setTimeout(() => (navigating = false), 60);
+}
+function flashTextLine(line) {
+  const style = getComputedStyle(codeInput);
+  let lineHeight = parseFloat(style.lineHeight);
+  if (!lineHeight || lineHeight < 4) lineHeight = parseFloat(style.fontSize) * 1.55;
+  const padTop = parseFloat(style.paddingTop) || 14;
+  // scroll the line into view (centered-ish)
+  const target = (line - 1) * lineHeight - codeInput.clientHeight / 2 + lineHeight;
+  codeInput.scrollTop = Math.max(0, target);
+  codeHighlightPre.scrollTop = codeInput.scrollTop;
+  // position + show the flash bar
+  lineFlash.style.height = `${lineHeight}px`;
+  lineFlash.style.top = `${padTop + (line - 1) * lineHeight - codeInput.scrollTop}px`;
+  lineFlash.hidden = false;
+  lineFlash.classList.remove('fade');
+  // force reflow so the transition restarts
+  void lineFlash.offsetWidth;
+  lineFlash.classList.add('fade');
+  clearTimeout(flashTextLine._t);
+  flashTextLine._t = setTimeout(() => {
+    lineFlash.hidden = true;
+  }, 700);
 }
 
 // Restore last session, otherwise start with the example.
@@ -107,7 +283,7 @@ exampleSelect.addEventListener('change', () => {
 document.querySelector('#btn-clear').addEventListener('click', () => {
   if (confirm('Clear the workspace?')) {
     workspace.clear();
-    regenerate();
+    renderFromBlocks();
     saveState();
   }
 });

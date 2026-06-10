@@ -538,3 +538,45 @@ kos.forBlock['kos_raw'] = function (block) {
 kos.forBlock['kos_raw_value'] = function (block) {
   return [block.getFieldValue('CODE'), kos.ORDER_ATOMIC];
 };
+
+// ---------------------------------------------------------------------------
+// Code generation with a block -> line source map (for the editor navigation).
+// Each statement block's output is briefly wrapped with a marker carrying its
+// id; after generation we record the line each marker lands on, then strip it.
+// ---------------------------------------------------------------------------
+const MARK = '';
+
+export function generateWithSourceMap(workspace) {
+  const original = kos.blockToCode;
+  kos.blockToCode = function (block, thisOnly) {
+    const result = original.call(this, block, thisOnly);
+    if (typeof result === 'string' && block && block.id && result) {
+      return MARK + block.id + MARK + result;
+    }
+    return result;
+  };
+
+  let raw;
+  try {
+    raw = kos.workspaceToCode(workspace);
+  } finally {
+    kos.blockToCode = original;
+  }
+
+  const map = {};
+  let line = 1;
+  let code = '';
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === MARK) {
+      const end = raw.indexOf(MARK, i + 1);
+      const id = raw.slice(i + 1, end);
+      if (!(id in map)) map[id] = line;
+      i = end;
+      continue;
+    }
+    code += ch;
+    if (ch === '\n') line++;
+  }
+  return { code, map };
+}

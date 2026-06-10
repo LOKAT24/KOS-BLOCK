@@ -28,10 +28,14 @@
       <div id="blocklyDiv"></div>
       <aside id="codePanel">
         <div class="panel-head">
-          <span>Generated KerboScript</span>
+          <span>KerboScript <span class="muted">(editable &mdash; click to locate the block)</span></span>
           <span id="line-count" class="muted">0 lines</span>
         </div>
-        <pre id="codeOutput"><code></code></pre>
+        <div id="editor-wrap">
+          <pre id="code-highlight" aria-hidden="true"><code></code></pre>
+          <textarea id="code-input" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+          <div id="line-flash" hidden></div>
+        </div>
       </aside>
     </main>
 
