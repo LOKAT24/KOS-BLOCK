@@ -1,0 +1,175 @@
+// Reusable shadow shorthands
+const num = (n) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+
+export const toolbox = {
+  kind: 'categoryToolbox',
+  contents: [
+    {
+      kind: 'category',
+      name: 'Flight Control',
+      colour: '#d9544d',
+      contents: [
+        { kind: 'block', type: 'kos_lock_throttle', inputs: { VALUE: num(1) } },
+        { kind: 'block', type: 'kos_unlock_throttle' },
+        {
+          kind: 'block',
+          type: 'kos_lock_steering',
+          inputs: { VALUE: { shadow: { type: 'kos_direction' } } },
+        },
+        { kind: 'block', type: 'kos_unlock_steering' },
+        { kind: 'block', type: 'kos_stage' },
+        { kind: 'block', type: 'kos_toggle' },
+        { kind: 'block', type: 'kos_action_group' },
+        { kind: 'block', type: 'kos_sas_mode' },
+        { kind: 'block', type: 'kos_set_target' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Telemetry',
+      colour: '#3b8eea',
+      contents: [
+        {
+          kind: 'block',
+          type: 'kos_heading',
+          inputs: { COMPASS: num(90), PITCH: num(0) },
+        },
+        { kind: 'block', type: 'kos_direction' },
+        { kind: 'block', type: 'kos_ship_value' },
+        { kind: 'block', type: 'kos_alt_value' },
+        { kind: 'block', type: 'kos_orbit_value' },
+        { kind: 'block', type: 'kos_target_value' },
+        { kind: 'block', type: 'kos_body_value' },
+        { kind: 'block', type: 'kos_vector', inputs: { X: num(0), Y: num(0), Z: num(0) } },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Maneuvers',
+      colour: '#e67e22',
+      contents: [
+        {
+          kind: 'block',
+          type: 'kos_node',
+          inputs: { TIME: num(60), RADIAL: num(0), NORMAL: num(0), PROGRADE: num(100) },
+        },
+        { kind: 'block', type: 'kos_nextnode' },
+        { kind: 'block', type: 'kos_add_node' },
+        { kind: 'block', type: 'kos_remove_node' },
+        {
+          kind: 'block',
+          type: 'kos_node_suffix',
+          inputs: { NODE: { block: { type: 'kos_nextnode' } } },
+        },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Flow',
+      colour: '#9b59b6',
+      contents: [
+        { kind: 'block', type: 'controls_if' },
+        {
+          kind: 'block',
+          type: 'kos_until',
+          inputs: { CONDITION: { shadow: { type: 'logic_boolean' } } },
+        },
+        { kind: 'block', type: 'kos_repeat', inputs: { TIMES: num(10) } },
+        {
+          kind: 'block',
+          type: 'kos_from_loop',
+          inputs: { CONDITION: { shadow: { type: 'logic_boolean' } } },
+        },
+        { kind: 'block', type: 'kos_break' },
+        { kind: 'block', type: 'kos_lock_var', inputs: { VALUE: num(0) } },
+        { kind: 'block', type: 'kos_wait', inputs: { SECONDS: num(1) } },
+        { kind: 'block', type: 'kos_wait_until' },
+        { kind: 'block', type: 'kos_when_then' },
+        { kind: 'block', type: 'kos_warp_mode' },
+        { kind: 'block', type: 'kos_warp_set', inputs: { WARP: num(3) } },
+        { kind: 'block', type: 'kos_warp_to', inputs: { TIME: num(0) } },
+        { kind: 'block', type: 'kos_warp_cancel' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Structures & PID',
+      colour: '#16a085',
+      contents: [
+        { kind: 'block', type: 'kos_builtin' },
+        {
+          kind: 'block',
+          type: 'kos_suffix_get',
+          inputs: { OBJ: { shadow: { type: 'kos_builtin' } } },
+        },
+        {
+          kind: 'block',
+          type: 'kos_suffix_set',
+          inputs: { OBJ: { shadow: { type: 'kos_builtin' } }, VALUE: num(0) },
+        },
+        {
+          kind: 'block',
+          type: 'kos_pidloop',
+          inputs: { KP: num(0.2), KI: num(0.1), KD: num(0.05) },
+        },
+        { kind: 'block', type: 'kos_pid_update', inputs: { INPUT: num(0) } },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Logic & Math',
+      colour: '#5b80a5',
+      contents: [
+        { kind: 'block', type: 'logic_compare' },
+        { kind: 'block', type: 'logic_operation' },
+        { kind: 'block', type: 'logic_negate' },
+        { kind: 'block', type: 'logic_boolean' },
+        { kind: 'block', type: 'math_number', fields: { NUM: 0 } },
+        { kind: 'block', type: 'math_arithmetic', inputs: { A: num(1), B: num(1) } },
+        { kind: 'block', type: 'math_single', inputs: { NUM: num(9) } },
+        { kind: 'block', type: 'math_trig', inputs: { NUM: num(45) } },
+        { kind: 'block', type: 'math_round', inputs: { NUM: num(3.14) } },
+        { kind: 'block', type: 'kos_round_places', inputs: { VALUE: num(3.14159), PLACES: num(2) } },
+        { kind: 'block', type: 'math_modulo', inputs: { DIVIDEND: num(64), DIVISOR: num(10) } },
+        { kind: 'block', type: 'kos_minmax', inputs: { A: num(0), B: num(100) } },
+        { kind: 'block', type: 'kos_constant' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Output',
+      colour: '#27ae60',
+      contents: [
+        { kind: 'block', type: 'kos_print' },
+        {
+          kind: 'block',
+          type: 'kos_print_at',
+          inputs: { COL: num(0), ROW: num(0) },
+        },
+        { kind: 'block', type: 'text' },
+        { kind: 'block', type: 'kos_clearscreen' },
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Variables',
+      colour: '#a55b80',
+      custom: 'VARIABLE',
+    },
+    {
+      kind: 'category',
+      name: 'Functions',
+      colour: '#995ba5',
+      custom: 'PROCEDURE',
+    },
+    {
+      kind: 'category',
+      name: 'Raw / Advanced',
+      colour: '#7d8a99',
+      contents: [
+        { kind: 'block', type: 'kos_raw' },
+        { kind: 'block', type: 'kos_raw_value' },
+      ],
+    },
+  ],
+};

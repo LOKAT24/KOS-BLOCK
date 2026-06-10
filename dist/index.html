@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>kOS Block &mdash; Visual KerboScript Editor</title>
+    <script type="module" crossorigin src="/assets/index-Po6k3Eby.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Cl-CJNuX.css">
+  </head>
+  <body>
+    <header id="topbar">
+      <div class="brand">
+        <span class="logo">&#x1F680;</span>
+        <span class="title">kOS Block</span>
+        <span class="subtitle">Visual KerboScript editor</span>
+      </div>
+      <div class="actions">
+        <select id="example-select" class="btn" title="Load an example program">
+          <option value="">Load example&hellip;</option>
+        </select>
+        <button id="btn-import" class="btn">Import .ks</button>
+        <input id="file-input" type="file" accept=".ks,.txt" hidden />
+        <button id="btn-clear" class="btn">Clear</button>
+        <button id="btn-copy" class="btn btn-primary">Copy code</button>
+        <button id="btn-download" class="btn btn-primary">Download .ks</button>
+      </div>
+    </header>
+
+    <main id="layout">
+      <div id="blocklyDiv"></div>
+      <aside id="codePanel">
+        <div class="panel-head">
+          <span>Generated KerboScript</span>
+          <span id="line-count" class="muted">0 lines</span>
+        </div>
+        <pre id="codeOutput"><code></code></pre>
+      </aside>
+    </main>
+
+    <div id="report-overlay" hidden>
+      <div id="report-dialog">
+        <h2 id="report-title">Import report</h2>
+        <p id="report-summary"></p>
+        <ul id="report-list"></ul>
+        <div class="report-actions">
+          <button id="report-close" class="btn btn-primary">Got it</button>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
